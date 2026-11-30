@@ -12,7 +12,8 @@ dependencies = [
     'typer',
     'pandas',
     'numpy',
-    'plotly'
+    'plotly',
+    'scipy'
 ]
 
 [tool.setuptools]
@@ -23,3 +24,4 @@ where = ['src']
 
 [project.scripts]
 disorder-compare = "disorder_kit.disorder_compare.cli:app"
+disorder-profile = "disorder_kit.disorder_profile.cli:app"
