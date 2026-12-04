@@ -123,8 +123,8 @@ def scatter_disorder_grid(disorder: _AggregatedDisorder, target_genes: list[str]
         for trace in traces:
             fig.add_trace(trace, row=row, col=col)
 
-        fig.update_xaxes(title_text=f"<b>{disorder.metric_abr}</b>-{ppdr1.method}", row=row, col=col)
-        fig.update_yaxes(title_text=f"<b>{disorder.metric_abr}</b>-{ppdr2.method}", row=row, col=col)
+        fig.update_xaxes(title_text=f"<b>{disorder.metric_abr}</b>-{ppdr1.method}", row=row, col=col, range=[-5, 105] if disorder.unit else [-0.05, 1.05])
+        fig.update_yaxes(title_text=f"<b>{disorder.metric_abr}</b>-{ppdr2.method}", row=row, col=col, range=[-5, 105] if disorder.unit else [-0.05, 1.05])
     fig.add_trace(_correlation_heatmap(disorder.correlation), row=2, col=2)
     fig.update_yaxes(autorange='reversed', row=2, col=2)
     
@@ -219,7 +219,7 @@ def scatter_disorder_length_grid(disorder: _AggregatedDisorder, target_genes: li
             fig.add_trace(trace, row=row, col=col)
 
         fig.update_xaxes(title_text='<b>log10(Length)</b>', row=row, col=col)
-        fig.update_yaxes(title_text=f'<b>{disorder.metric_abr}</b>-{method_data.method}', row=row, col=col)
+        fig.update_yaxes(title_text=f'<b>{disorder.metric_abr}</b>-{method_data.method}', row=row, col=col, range=[-5, 105] if disorder.unit else [-0.05, 1.05])
 
     # Legend
     for label, color in zip(disorder.binning.labels, disorder.binning.scatter_colors):
