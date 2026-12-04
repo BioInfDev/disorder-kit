@@ -1,4 +1,5 @@
 import tempfile
+import warnings
 from typing import NamedTuple
 
 import numpy as np
@@ -44,9 +45,10 @@ def rsa_predictor(raw_pdb: str, window: int) -> Predictor:
 
         parser = PDBParser(QUIET=True)
         structure = parser.get_structure('', tmp_file.name)[0]
-        
-        dssp = DSSP(structure, tmp_file.name, dssp='mkdssp')
-        dssp_dict = dict(dssp)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            dssp = DSSP(structure, tmp_file.name, dssp='mkdssp', file_type='PDB')
+            dssp_dict = dict(dssp)
 
     rsa = []
     for residue in structure.get_residues():

@@ -12,4 +12,6 @@ dist/
 
 # Test
 output
-subcell_location_Nucleoli.tsv
+*.tsv
+NucleoliALL
+NucleoliFC
