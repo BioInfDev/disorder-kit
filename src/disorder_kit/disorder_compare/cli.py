@@ -21,6 +21,9 @@ def compare(
         folder.mkdir(parents=True, exist_ok=True)
      
     seqs_json = output_cache / f'{tsv.stem}_seqs.json'
+    pdbs_json = output_cache / f'{tsv.stem}_pdbs.json'
+    plddt_json = output_cache / f'{tsv.stem}_plddts.json'
+
     aiupred_npz = output_cache / f'{tsv.stem}_aiupred.npz'
     ppdr_aiupred_npz = output_cache / f'{tsv.stem}_ppdr_aiupred.npz'
     ads_aiupred_npz = output_cache / f'{tsv.stem}_ads_aiupred.npz'
@@ -41,18 +44,21 @@ def compare(
     gene_uid = core.gene_to_uid(tsv)
     typer.echo(f'└── {len(gene_uid)} UniProt identifiers were obtained.\n')
 
-    if not seqs_json.exists():
-        typer.echo('Downloading protein sequences from the UniProt database...')
-        gene_seq = fetcher.get_protein_sequences(list(gene_uid.values()))
-        with open(seqs_json, 'w') as f:
-            json.dump(gene_seq, f)
-        typer.echo(f'└── Downloaded {len(gene_seq)} protein sequences from UniProt\n')
-    else:
-        typer.echo('Cache detected for protein sequences. Loading from cache...')
-        with open(seqs_json, 'rt') as f:
-            gene_seq = json.load(f)
-        typer.echo(f'└── Loaded {len(gene_seq)} protein sequences from cache\n')
-    gene_lengths = {gene: len(seq) for gene, seq in gene_seq.items()}
+    # Download
+    gene_seq = core.cache_or_load_json(
+        path=seqs_json,
+        fetch_function=lambda: fetcher.get_protein_sequences(gene_uid),
+        compute_msg="Downloading protein sequences from the UniProt database...",
+        load_msg="Cache detected for protein sequences. Loading from cache...",
+    )
+    gene_plddt = core.cache_or_load_json(
+        plddt_json, lambda: fetcher.get_pLDDTs(gene_uid),
+        'Downloading pLDDT scores from AlphaFold DB...', 'Cache detected for pLDDT scores. Loading from cache...'
+    )
+    gene_pdb = core.cache_or_load_json(
+        pdbs_json, lambda: fetcher.get_protein_structures(gene_uid),
+        'Downloading protein structures from AlphaFold DB...', 'Cache detected for protein structures. Loading from cache...',
+    )
 
     # AIUPred
     gene_aiupred = core.cache_or_load_npz(
@@ -69,37 +75,37 @@ def compare(
     )
 
     # pLDDT
-    gene_plddt = core.cache_or_load_npz(
-        plddt_npz, lambda: core.gene_to_plddt(gene_uid, window=window),
-        'Downloading pLDDT from AlphaFold...', 'pLDDT cache detected. Loading from cache...'
+    gene_plddt_disorder = core.cache_or_load_npz(
+        plddt_npz, lambda: core.gene_to_plddt_disorder(gene_plddt, window=window),
+        'Processing pLDDT-predictor...', 'pLDDT-predictor cache detected. Loading from cache...'
     )
-    gene_plddt_ppdr = core.cache_or_load_npz(
-        ppdr_plddt_npz, lambda: core.gene_to_ppdr(gene_plddt, 0.312),
+    gene_plddt_disorder_ppdr = core.cache_or_load_npz(
+        ppdr_plddt_npz, lambda: core.gene_to_ppdr(gene_plddt_disorder, 0.312),
         'Calculating disorder percentage based on pLDDT...', 'Disorder percentage based on pLDDT cache detected. Loading from cache...'
     )
-    gene_plddt_ads = core.cache_or_load_npz(
-        ads_plddt_npz, lambda: core.gene_to_ads(gene_plddt),
+    gene_plddt_disorder_ads = core.cache_or_load_npz(
+        ads_plddt_npz, lambda: core.gene_to_ads(gene_plddt_disorder),
         'Calculating average disorder score based on pLDDT...', 'Average disorder score based on pLDDT cache detected. Loading from cache...'
     )
 
     # RSA
-    gene_rsa = core.cache_or_load_npz(
-        rsa_npz, lambda: core.gene_to_rsa(gene_uid, window=window),
-        'Calculating RSA from AlphaFold structures...', 'RSA cache detected. Loading from cache...'
+    gene_rsa_disorder = core.cache_or_load_npz(
+        rsa_npz, lambda: core.gene_to_rsa_disorder(gene_pdb, window=window),
+        'Processing RSA-predictor...', 'RSA-predictor cache detected. Loading from cache...'
     )
-    gene_rsa_ppdr = core.cache_or_load_npz(
-        ppdr_rsa_npz, lambda: core.gene_to_ppdr(gene_rsa, 0.581),
+    gene_rsa_disorder_ppdr = core.cache_or_load_npz(
+        ppdr_rsa_npz, lambda: core.gene_to_ppdr(gene_rsa_disorder, 0.581),
         'Calculating disorder percentage based on RSA...', 'Disorder percentage based on RSA cache detected. Loading from cache...'
     )
-    gene_rsa_ads = core.cache_or_load_npz(
-        ads_rsa_npz, lambda: core.gene_to_ads(gene_rsa),
+    gene_rsa_disorder_ads = core.cache_or_load_npz(
+        ads_rsa_npz, lambda: core.gene_to_ads(gene_rsa_disorder),
         'Calculating average disorder score based on RSA...', 'Average disorder score based on RSA cache detected. Loading from cache...',
     )
 
     # MetaPredictor
     gene_meta = core.cache_or_load_npz(
-        meta_npz, lambda: core.gene_to_metapredictor(gene_aiupred, gene_plddt, gene_rsa),
-        'Calculating MetaPredictor...', 'MetaPredictor cache detected. Loading from cache...'
+        meta_npz, lambda: core.gene_to_metapredictor(gene_aiupred, gene_plddt_disorder, gene_rsa_disorder),
+        'Processing MetaPredictor...', 'MetaPredictor cache detected. Loading from cache...'
     )
     gene_meta_ppdr = core.cache_or_load_npz(
         ppdr_meta_npz, lambda: core.gene_to_ppdr(gene_meta, 0.5),
@@ -110,19 +116,30 @@ def compare(
         'Calculating average disorder score based on MetaPredictor...', 'Average disorder score based on MetaPredictor cache detected. Loading from cache...'
     )
 
+    # STD
+    gene_aiupred_std = core.gene_to_std(gene_aiupred)
+    gene_plddt_disorder_std = core.gene_to_std(gene_plddt_disorder)
+    gene_rsa_disorder_std = core.gene_to_std(gene_rsa_disorder)
+    gene_meta_std = core.gene_to_std(gene_meta)
+
     '''
     Figure
     '''
-    highlight_genes = core.highlight_genes(tsv)
-    ppdr = data_models.PPDR(lengths=gene_lengths, aiupred=gene_aiupred_ppdr, plddt=gene_plddt_ppdr, rsa=gene_rsa_ppdr, meta=gene_meta_ppdr)
-    ads = data_models.ADS(lengths=gene_lengths, aiupred=gene_aiupred_ads, plddt=gene_plddt_ads, rsa=gene_rsa_ads, meta=gene_meta_ads)
+    gene_lengths = {gene: len(seq) for gene, seq in gene_seq.items()}
 
+    highlight_genes = core.highlight_genes(tsv)
+    ppdr = data_models.PPDR(lengths=gene_lengths, aiupred=gene_aiupred_ppdr, plddt=gene_plddt_disorder_ppdr, rsa=gene_rsa_disorder_ppdr, meta=gene_meta_ppdr)
+    ads = data_models.ADS(lengths=gene_lengths, aiupred=gene_aiupred_ads, plddt=gene_plddt_disorder_ads, rsa=gene_rsa_disorder_ads, meta=gene_meta_ads)
+    std = data_models.STD(lengths=gene_lengths, aiupred=gene_aiupred_std, plddt=gene_plddt_disorder_std, rsa=gene_rsa_disorder_std, meta=gene_meta_std)
+    
     fig = figure.bar_disorder_grid(disorder=ppdr)
     fig.write_html(output / 'BAR_PPDR.html')
     fig = figure.scatter_disorder_grid(disorder=ppdr, target_genes=highlight_genes)
     fig.write_html(output / 'SCATTER_PPDR.html')
     fig = figure.scatter_disorder_length_grid(disorder=ppdr, target_genes=highlight_genes)
     fig.write_html(output / 'SCATTER_PPDR_LogL.html')
+    fig = figure.heatmap_disorder_length_grid(disorder=ppdr, target_genes=highlight_genes)
+    fig.write_html(output / 'HEATMAP_PPDR_LogL.html')
 
     fig = figure.bar_disorder_grid(disorder=ads)
     fig.write_html(output / 'BAR_ADS.html')
@@ -130,6 +147,12 @@ def compare(
     fig.write_html(output / 'SCATTER_ADS.html')
     fig = figure.scatter_disorder_length_grid(disorder=ads, target_genes=highlight_genes)
     fig.write_html(output / 'SCATTER_ADS_LogL.html')
+    fig = figure.heatmap_disorder_length_grid(disorder=ads, target_genes=highlight_genes)
+    fig.write_html(output / 'HEATMAP_ADS_LogL.html')
+    fig = figure.scatter_ads_std_grid(ads, std, target_genes=highlight_genes)
+    fig.write_html(output / 'SCATTER_ADS_STD.html')
+    fig = figure.heatmap_ads_std_grid(ads, std, target_genes=highlight_genes)
+    fig.write_html(output / 'HEATMAP_ADS_STD.html')
 
     ppdr_corr = ppdr.correlation.to_df()
     ads_corr = ads.correlation.to_df()
@@ -141,6 +164,6 @@ def compare(
     ppdr_df.to_csv(output / 'PPDR_SUMMARY')
     ads_df.to_csv(output / 'ADS_SUMMARY')
 
-
+    
 if __name__ == '__main__':
     app()
