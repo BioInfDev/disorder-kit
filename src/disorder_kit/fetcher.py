@@ -25,9 +25,9 @@ def get_protein_sequence(uid: str) -> str:
     '''
     Download protein FASTA sequence from UniPrtot.
     '''
-    url = f"https://rest.uniprot.org/uniprotkb/{uid}.fasta"
+    url = f'https://rest.uniprot.org/uniprotkb/{uid}.fasta'
     response = requests.get(url)
-    return "".join(response.text.splitlines()[1:])
+    return ''.join(response.text.splitlines()[1:])
 
 def get_pLDDT(uid: str) -> list[float] | None:
     '''
@@ -46,20 +46,20 @@ def get_protein_structure(uid: str) -> str | None:
     return response.text if response is not None else None
 
 def get_protein_sequences(gene_uid: dict[str, str], chunk_size: int = 250) -> dict[str, str]:
-    """
+    '''
     Download protein sequences from UniProt.
-    """
+    '''
     uids = list(gene_uid.values())
     uid_gene = {uid: gene for gene, uid in gene_uid.items()}
-    url = "https://rest.uniprot.org/uniprotkb/accessions"
+    url = 'https://rest.uniprot.org/uniprotkb/accessions'
     result: dict[str, str] = {}
     chunks = [uids[i:i + chunk_size] for i in range(0, len(uids), chunk_size)]
     with typer.progressbar(chunks) as progress:
         for chunk in progress:
-            params = {"accessions": ",".join(chunk), "format": "tsv", "fields": "accession,sequence"}
+            params = {'accessions': ','.join(chunk), 'format': 'tsv', 'fields': 'accession,sequence'}
             response = _get_with_retry(url=url, params=params)
             for line in response.text.splitlines()[1:]:
-                acc, seq = line.split("\t", 1)
+                acc, seq = line.split('\t', 1)
                 if acc in uid_gene:
                     result[uid_gene[acc]] = seq
     return result
